@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IdinPDF - Template Studio</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --canvas-bg: #ffffff;
+            --primary: #3b82f6;
+            --primary-hover: #2563eb;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --panel-bg: rgba(30, 41, 59, 0.7);
+            --panel-border: rgba(255, 255, 255, 0.1);
+            --scale: 3; /* 3px = 1mm */
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            background-image: 
+                radial-gradient(circle at 15% 50%, rgba(59, 130, 246, 0.15), transparent 25%),
+                radial-gradient(circle at 85% 30%, rgba(16, 185, 129, 0.1), transparent 25%);
+            color: var(--text-main);
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Navbar */
+        header {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--panel-border);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #60a5fa, #34d399);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .actions {
+            display: flex;
+            gap: 1rem;
+        }
+
+        button {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 0.6rem 1.2rem;
+            border-radius: 8px;
+            font-weight: 500;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.3);
+        }
+
+        button:hover {
+            background: var(--primary-hover);
+            transform: translateY(-1px);
+        }
+
+        button.secondary {
+            background: rgba(255, 255, 255, 0.1);
+            box-shadow: none;
+        }
+        button.secondary:hover {
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        /* Main Workspace */
+        .workspace {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* Sidebar Tools */
+        .sidebar {
+            width: 300px;
+            background: var(--panel-bg);
+            backdrop-filter: blur(20px);
+            border-right: 1px solid var(--panel-border);
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            overflow-y: auto;
+        }
+
+        .tool-group h3 {
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-muted);
+            margin-bottom: 1rem;
+        }
+
+        .draggable-tool {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px dashed rgba(255, 255, 255, 0.2);
+            padding: 1rem;
+            border-radius: 8px;
+            text-align: center;
+            cursor: grab;
+            transition: all 0.2s;
+            margin-bottom: 10px;
+        }
+
+        .draggable-tool:hover {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: var(--primary);
+        }
+
+        .draggable-tool svg {
+            width: 24px;
+            height: 24px;
+            margin-bottom: 5px;
+            color: var(--text-muted);
+        }
+
+        /* Canvas Area */
+        .canvas-container {
+            flex: 1;
+            overflow: auto;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 2rem;
+            position: relative;
+        }
+
+        /* Dynamic Canvas */
+        .canvas {
+            background: var(--canvas-bg);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            position: relative;
+            transform-origin: top center;
+            overflow: hidden;
+            transition: width 0.3s, height 0.3s;
+        }
+
+        .canvas::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-image: 
+                linear-gradient(rgba(0,0,0,0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0,0,0,0.05) 1px, transparent 1px);
+            background-size: 30px 30px; /* 10mm grid */
+            pointer-events: none;
+        }
+
+        /* Canvas Elements */
+        .element {
+            position: absolute;
+            border: 2px solid transparent;
+            box-sizing: border-box;
+            cursor: move;
+            user-select: none;
+        }
+
+        .element.active {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.3);
+            z-index: 100;
+        }
+
+        .element .resize-handle {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background: var(--primary);
+            bottom: -5px;
+            right: -5px;
+            border-radius: 50%;
+            cursor: se-resize;
+            display: none;
+        }
+
+        .element.active .resize-handle {
+            display: block;
+        }
+
+        .element-image {
+            background: repeating-linear-gradient(
+                45deg,
+                #f1f5f9,
+                #f1f5f9 10px,
+                #e2e8f0 10px,
+                #e2e8f0 20px
+            );
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #64748b;
+            font-weight: 600;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .element-text {
+            color: #000;
+            white-space: pre-wrap;
+            min-height: 20px;
+            min-width: 50px;
+            border: 1px dashed transparent;
+        }
+        
+        .element-text.active {
+            border-color: var(--primary);
+            background: rgba(59, 130, 246, 0.05);
+        }
+
+        .delete-btn {
+            position: absolute;
+            top: -10px;
+            right: -10px;
+            background: #ef4444;
+            color: white;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            cursor: pointer;
+            display: none;
+            z-index: 101;
+        }
+        
+        .element.active .delete-btn {
+            display: flex;
+        }
+
+        /* Properties Panel */
+        .properties-panel {
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 8px;
+            padding: 1rem;
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .properties-panel.active {
+            display: flex;
+        }
+
+        .prop-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .prop-group label {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .prop-group input, .prop-group select, .prop-group textarea {
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px solid var(--panel-border);
+            color: white;
+            padding: 8px;
+            border-radius: 4px;
+            font-family: inherit;
+            font-size: 0.9rem;
+        }
+        
+        .prop-group textarea {
+            resize: vertical;
+            min-height: 60px;
+        }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+            IdinPDF Studio
+        </div>
+        <div class="actions">
+            <button class="secondary" onclick="clearCanvas()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                Bersihkan
+            </button>
+            <button onclick="exportJSON()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                Download Template JSON
+            </button>
+        </div>
+    </header>
+
+    <div class="workspace">
+        <div class="sidebar">
+            <div class="tool-group">
+                <h3>Pengaturan Kertas</h3>
+                <div class="properties-panel active" style="display: flex; gap: 10px;">
+                    <div class="prop-group">
+                        <label>Ukuran</label>
+                        <select id="inpPageSize" onchange="updateCanvasSize()">
+                            <option value="A4">A4 (210x297)</option>
+                            <option value="F4" selected>F4 (216x330)</option>
+                            <option value="Custom">Kustom</option>
+                        </select>
+                    </div>
+                    <div class="prop-group" style="display:flex; flex-direction:row; gap:5px; align-items:center; margin-top:5px;">
+                        <input type="checkbox" id="inpLandscape" onchange="updateCanvasSize()" style="width:16px; height:16px; cursor:pointer;">
+                        <label for="inpLandscape" style="margin:0; cursor:pointer;">Landscape</label>
+                    </div>
+                    <div id="customSizeInputs" style="display:none; gap:10px; margin-top:5px;">
+                        <div class="prop-group" style="flex:1;">
+                            <label>L (mm)</label>
+                            <input type="number" id="inpPageW" value="216" oninput="applyCustomSize()">
+                        </div>
+                        <div class="prop-group" style="flex:1;">
+                            <label>T (mm)</label>
+                            <input type="number" id="inpPageH" value="330" oninput="applyCustomSize()">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tool-group">
+                <h3>Elemen Tambahan</h3>
+                
+                <div class="draggable-tool" onclick="addElement('image')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                    <div>+ Kotak Foto</div>
+                </div>
+
+                <div class="draggable-tool" onclick="addElement('text')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"></polyline><line x1="9" y1="20" x2="15" y2="20"></line><line x1="12" y1="4" x2="12" y2="20"></line></svg>
+                    <div>+ Teks Bebas</div>
+                </div>
+            </div>
+
+            <div class="tool-group">
+                <h3>Properti Elemen</h3>
+                <div class="properties-panel" id="propPanel">
+                    <div id="propText" style="display:none; flex-direction:column; gap:10px;">
+                        <div class="prop-group">
+                            <label>Isi Teks</label>
+                            <textarea id="inpTextContent" oninput="updateActiveElement()"></textarea>
+                        </div>
+                        <div class="prop-group">
+                            <label>Ukuran Font (pt)</label>
+                            <input type="number" id="inpTextSize" value="16" oninput="updateActiveElement()">
+                        </div>
+                        <div class="prop-group">
+                            <label>Perataan (Align)</label>
+                            <select id="inpTextAlign" onchange="updateActiveElement()">
+                                <option value="left">Kiri</option>
+                                <option value="center">Tengah</option>
+                                <option value="right">Kanan</option>
+                            </select>
+                        </div>
+                        <div class="prop-group">
+                            <label>Font (Standar PDF)</label>
+                            <select id="inpTextFont" onchange="updateActiveElement()">
+                                <option value="Helvetica">Helvetica (Normal)</option>
+                                <option value="Helvetica-Bold">Helvetica (Tebal)</option>
+                                <option value="Times-Roman">Times Roman</option>
+                            </select>
+                        </div>
+                        <div class="prop-group">
+                            <label>Warna Teks</label>
+                            <input type="color" id="inpTextColor" value="#000000" oninput="updateActiveElement()" style="height:35px; padding:2px; cursor:pointer;">
+                        </div>
+                    </div>
+                    
+                    <div class="prop-group">
+                        <label>Posisi X (mm)</label>
+                        <input type="number" id="inpX" readonly>
+                    </div>
+                    <div class="prop-group">
+                        <label>Posisi Y (mm)</label>
+                        <input type="number" id="inpY" readonly>
+                    </div>
+                    <div id="propDim" class="prop-group">
+                        <div style="display:flex; gap:10px;">
+                            <div style="flex:1;">
+                                <label>Lebar (mm)</label>
+                                <input type="number" id="inpW" style="width:100%" readonly>
+                            </div>
+                            <div style="flex:1;">
+                                <label>Tinggi (mm)</label>
+                                <input type="number" id="inpH" style="width:100%" readonly>
+                            </div>
+                        </div>
+                    </div>
+                    <button class="secondary" style="margin-top: 10px; width: 100%; justify-content: center;" onclick="duplicateActiveElement()">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        Duplikat Elemen (Ctrl+D)
+                    </button>
+                </div>
+                <div id="noSelection" style="color:var(--text-muted); font-size:0.9rem;">
+                    Klik elemen di kanvas untuk mengatur posisinya.
+                </div>
+            </div>
+        </div>
+
+        <div class="canvas-container" id="canvasContainer">
+            <div class="canvas" id="canvas" onclick="deselectAll(event)">
+                <!-- Elements will be injected here -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const scale = 3; // 3px = 1mm
+        let activeElement = null;
+        let isDragging = false;
+        let isResizing = false;
+        let imgCounter = 1;
+
+        // Mouse offsets
+        let startX, startY, initialX, initialY, initialW, initialH;
+
+        // Document Size State
+        let pageWidthMM = 216;
+        let pageHeightMM = 330;
+
+        function applyCustomSize() {
+            if (document.getElementById('inpPageSize').value === 'Custom') {
+                pageWidthMM = parseInt(document.getElementById('inpPageW').value) || 210;
+                pageHeightMM = parseInt(document.getElementById('inpPageH').value) || 297;
+                renderCanvasSize();
+            }
+        }
+
+        function updateCanvasSize() {
+            const size = document.getElementById('inpPageSize').value;
+            const isLandscape = document.getElementById('inpLandscape').checked;
+            const customGroup = document.getElementById('customSizeInputs');
+
+            if (size === 'A4') {
+                pageWidthMM = 210;
+                pageHeightMM = 297;
+                customGroup.style.display = 'none';
+            } else if (size === 'F4') {
+                pageWidthMM = 216;
+                pageHeightMM = 330;
+                customGroup.style.display = 'none';
+            } else if (size === 'Custom') {
+                customGroup.style.display = 'flex';
+                applyCustomSize();
+                return; // applyCustomSize calls renderCanvasSize
+            }
+
+            if (isLandscape) {
+                const temp = pageWidthMM;
+                pageWidthMM = pageHeightMM;
+                pageHeightMM = temp;
+            }
+            renderCanvasSize();
+        }
+
+        function renderCanvasSize() {
+            canvas.style.width = (pageWidthMM * scale) + 'px';
+            canvas.style.height = (pageHeightMM * scale) + 'px';
+        }
+
+        function clearCanvas() {
+            if(confirm("Hapus semua elemen?")) {
+                canvas.innerHTML = '';
+                imgCounter = 1;
+                deselectAll();
+            }
+        }
+
+        function addElement(type) {
+            const el = document.createElement('div');
+            el.className = 'element';
+            el.dataset.type = type;
+            
+            // Delete button
+            const delBtn = document.createElement('div');
+            delBtn.className = 'delete-btn';
+            delBtn.innerHTML = '×';
+            delBtn.onclick = (e) => {
+                e.stopPropagation();
+                el.remove();
+                deselectAll();
+            };
+            el.appendChild(delBtn);
+
+            if (type === 'image') {
+                el.classList.add('element-image');
+                el.style.width = (100 * scale) + 'px'; // 100mm
+                el.style.height = (80 * scale) + 'px'; // 80mm
+                
+                const span = document.createElement('span');
+                span.innerText = "Foto " + imgCounter++;
+                el.appendChild(span);
+                
+                const resizer = document.createElement('div');
+                resizer.className = 'resize-handle';
+                el.appendChild(resizer);
+            } else if (type === 'text') {
+                el.classList.add('element-text');
+                el.dataset.content = "Teks Baru";
+                el.dataset.font = "Helvetica";
+                el.dataset.size = "16";
+                el.dataset.align = "left";
+                el.dataset.color = "#000000";
+                
+                const span = document.createElement('span');
+                span.innerText = el.dataset.content;
+                span.style.fontSize = (16 * scale * 0.3527) + 'px'; // rough pt to px
+                span.style.fontFamily = 'Arial';
+                span.style.color = '#000000';
+                el.appendChild(span);
+            }
+
+            // Default position (center-ish)
+            el.style.left = (50 * scale) + 'px';
+            el.style.top = (50 * scale) + 'px';
+
+            // Event Listeners
+            el.addEventListener('mousedown', dragStart);
+            
+            const resizer = el.querySelector('.resize-handle');
+            if (resizer) {
+                resizer.addEventListener('mousedown', resizeStart);
+            }
+
+            canvas.appendChild(el);
+            setActive(el);
+        }
+
+        function setActive(el) {
+            if (activeElement) activeElement.classList.remove('active');
+            activeElement = el;
+            el.classList.add('active');
+            updatePropertiesPanel();
+        }
+
+        function deselectAll(e) {
+            if (e && e.target !== canvas) return;
+            if (activeElement) activeElement.classList.remove('active');
+            activeElement = null;
+            document.getElementById('propPanel').classList.remove('active');
+            document.getElementById('noSelection').style.display = 'block';
+        }
+
+        function updatePropertiesPanel() {
+            if (!activeElement) return;
+            document.getElementById('propPanel').classList.add('active');
+            document.getElementById('noSelection').style.display = 'none';
+
+            const type = activeElement.dataset.type;
+            const x = parseFloat(activeElement.style.left) / scale;
+            const y = parseFloat(activeElement.style.top) / scale;
+            
+            document.getElementById('inpX').value = Math.round(x);
+            document.getElementById('inpY').value = Math.round(y);
+
+            if (type === 'image') {
+                document.getElementById('propText').style.display = 'none';
+                document.getElementById('propDim').style.display = 'flex';
+                
+                const w = parseFloat(activeElement.style.width) / scale;
+                const h = parseFloat(activeElement.style.height) / scale;
+                document.getElementById('inpW').value = Math.round(w);
+                document.getElementById('inpH').value = Math.round(h);
+            } else {
+                document.getElementById('propText').style.display = 'flex';
+                document.getElementById('propDim').style.display = 'none';
+                
+                document.getElementById('inpTextContent').value = activeElement.dataset.content;
+                document.getElementById('inpTextSize').value = activeElement.dataset.size;
+                document.getElementById('inpTextAlign').value = activeElement.dataset.align;
+                document.getElementById('inpTextFont').value = activeElement.dataset.font;
+                document.getElementById('inpTextColor').value = activeElement.dataset.color || '#000000';
+            }
+        }
+
+        function updateActiveElement() {
+            if (!activeElement || activeElement.dataset.type !== 'text') return;
+            
+            const content = document.getElementById('inpTextContent').value;
+            const size = document.getElementById('inpTextSize').value;
+            const align = document.getElementById('inpTextAlign').value;
+            const font = document.getElementById('inpTextFont').value;
+            const color = document.getElementById('inpTextColor').value;
+
+            activeElement.dataset.content = content;
+            activeElement.dataset.size = size;
+            activeElement.dataset.align = align;
+            activeElement.dataset.font = font;
+            activeElement.dataset.color = color;
+
+            const span = activeElement.querySelector('span');
+            span.innerText = content;
+            span.style.fontSize = (size * scale * 0.3527) + 'px';
+            span.style.textAlign = align;
+            span.style.color = color;
+            
+            if (align === 'center') activeElement.style.transform = 'translateX(-50%)';
+            else if (align === 'right') activeElement.style.transform = 'translateX(-100%)';
+            else activeElement.style.transform = 'none';
+        }
+
+        // --- Dragging Logic ---
+        function dragStart(e) {
+            if (e.target.classList.contains('resize-handle') || e.target.classList.contains('delete-btn')) return;
+            e.stopPropagation();
+            setActive(this);
+            isDragging = true;
+            startX = e.clientX;
+            startY = e.clientY;
+            initialX = parseFloat(this.style.left) || 0;
+            initialY = parseFloat(this.style.top) || 0;
+            
+            document.addEventListener('mousemove', drag);
+            document.addEventListener('mouseup', stopDrag);
+        }
+
+        function drag(e) {
+            if (!isDragging || !activeElement) return;
+            const dx = e.clientX - startX;
+            const dy = e.clientY - startY;
+            
+            // Grid snapping (snap to nearest 1mm = 3px)
+            const newX = Math.round((initialX + dx) / scale) * scale;
+            const newY = Math.round((initialY + dy) / scale) * scale;
+
+            activeElement.style.left = newX + 'px';
+            activeElement.style.top = newY + 'px';
+            updatePropertiesPanel();
+        }
+
+        function stopDrag() {
+            isDragging = false;
+            document.removeEventListener('mousemove', drag);
+            document.removeEventListener('mouseup', stopDrag);
+        }
+
+        // --- Resizing Logic ---
+        function resizeStart(e) {
+            e.stopPropagation();
+            isResizing = true;
+            setActive(this.parentElement);
+            startX = e.clientX;
+            startY = e.clientY;
+            initialW = parseFloat(activeElement.style.width) || 0;
+            initialH = parseFloat(activeElement.style.height) || 0;
+
+            document.addEventListener('mousemove', resize);
+            document.addEventListener('mouseup', stopResize);
+        }
+
+        function resize(e) {
+            if (!isResizing || !activeElement) return;
+            const dx = e.clientX - startX;
+            const dy = e.clientY - startY;
+            
+            const newW = Math.max(10 * scale, Math.round((initialW + dx) / scale) * scale);
+            const newH = Math.max(10 * scale, Math.round((initialH + dy) / scale) * scale);
+
+            activeElement.style.width = newW + 'px';
+            activeElement.style.height = newH + 'px';
+            updatePropertiesPanel();
+        }
+
+        function stopResize() {
+            isResizing = false;
+            document.removeEventListener('mousemove', resize);
+            document.removeEventListener('mouseup', stopResize);
+        }
+
+        function duplicateActiveElement() {
+            if (!activeElement) return;
+            
+            const type = activeElement.dataset.type;
+            const newEl = activeElement.cloneNode(true);
+            
+            // Increment ID for image
+            if (type === 'image') {
+                const span = newEl.querySelector('span');
+                if (span) span.innerText = "Foto " + imgCounter++;
+            }
+
+            // Offset position slightly
+            const currentLeft = parseFloat(activeElement.style.left);
+            const currentTop = parseFloat(activeElement.style.top);
+            newEl.style.left = (currentLeft + (10 * scale)) + 'px';
+            newEl.style.top = (currentTop + (10 * scale)) + 'px';
+
+            // Reattach event listeners
+            newEl.addEventListener('mousedown', dragStart);
+            const resizer = newEl.querySelector('.resize-handle');
+            if (resizer) resizer.addEventListener('mousedown', resizeStart);
+            const delBtn = newEl.querySelector('.delete-btn');
+            if (delBtn) delBtn.onclick = (e) => {
+                e.stopPropagation();
+                newEl.remove();
+                deselectAll();
+            };
+
+            canvas.appendChild(newEl);
+            setActive(newEl);
+        }
+
+        // Keyboard Shortcuts
+        document.addEventListener('keydown', function(e) {
+            // Ignore if user is typing in inputs
+            if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
+
+            if (e.ctrlKey && (e.key === 'd' || e.key === 'D')) {
+                e.preventDefault(); // Prevent browser bookmark dialog
+                duplicateActiveElement();
+            }
+            if (e.key === 'Delete' || e.key === 'Backspace') {
+                if (activeElement) {
+                    activeElement.remove();
+                    deselectAll();
+                }
+            }
+        });
+
+        // --- Export Logic ---
+        function exportJSON() {
+            const elements = Array.from(canvas.querySelectorAll('.element'));
+            
+            const json = {
+                page_width_mm: pageWidthMM,
+                page_height_mm: pageHeightMM,
+                elements: elements.map(el => {
+                    const type = el.dataset.type;
+                    const x = parseFloat(el.style.left) / scale;
+                    const y = parseFloat(el.style.top) / scale;
+                    
+                    if (type === 'image') {
+                        return {
+                            type: "image",
+                            x_mm: Math.round(x),
+                            y_mm: Math.round(y),
+                            w_mm: Math.round(parseFloat(el.style.width) / scale),
+                            h_mm: Math.round(parseFloat(el.style.height) / scale)
+                        };
+                    } else {
+                        return {
+                            type: "text",
+                            content: el.dataset.content,
+                            x_mm: Math.round(x),
+                            y_mm: Math.round(y),
+                            font: el.dataset.font,
+                            size: parseInt(el.dataset.size),
+                            align: el.dataset.align,
+                            color: el.dataset.color || "#000000"
+                        };
+                    }
+                })
+            };
+
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(json, null, 2));
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute("href",     dataStr);
+            downloadAnchorNode.setAttribute("download", "template_idinpdf.json");
+            document.body.appendChild(downloadAnchorNode);
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+        }
+
+        // Initialize with a title text and one image
+        window.onload = () => {
+            updateCanvasSize(); // Initialize F4 canvas
+            
+            addElement('text');
+            activeElement.dataset.content = "DOKUMENTASI DESA";
+            activeElement.dataset.size = "24";
+            activeElement.dataset.align = "center";
+            activeElement.dataset.font = "Helvetica-Bold";
+            activeElement.dataset.color = "#0f172a";
+            activeElement.style.left = ((pageWidthMM / 2) * scale) + 'px'; // center horizontally
+            activeElement.style.top = (20 * scale) + 'px';
+            updateActiveElement();
+            
+            deselectAll(); // unselect
+        }
+
+    </script>
+</body>
+</html>
